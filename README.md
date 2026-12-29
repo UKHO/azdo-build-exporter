@@ -15,6 +15,8 @@ These are set as:
 
 - /_apis/build/builds?apiVersion=6.0
   - For azure DevOps Server version 6 is not available, this can be changed by providing a `ApiVersion="5.0"` in the config.toml for each server connection
+- /_apis/build/builds/{buildId}/timeline?api-version=6.0
+  - Used to associate completed builds with the agent that ran each job.
 
 ## Docker Quickstart
 
@@ -138,6 +140,8 @@ Set the Prometheus scrape timeout to be larger than 10 seconds as scrapes can so
 
 - azdo_build_build_total_scrape_duration_seconds
   - Total time for scrape, Has labels of `name`
+- azdo_build_agent_info
+  - Value `1` for each completed build job with an agent in its timeline. Has labels of `ServerName, Project, AgentName, BuildId, JobId, status, result`
 - azdo_build_count
   - total builds per project. Has labels of `name, project`
 - azdo_build_queue_length_secs_bucket
