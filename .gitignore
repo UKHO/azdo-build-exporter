@@ -1,3 +1,4 @@
 *.toml
+!config.example.toml
 *.exe
 .ionide/
