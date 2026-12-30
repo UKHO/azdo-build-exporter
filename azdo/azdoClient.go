@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/ioutil"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,7 +20,8 @@ type AzDoClient struct {
 	Name              string
 	Address           string
 	DefaultCollection string
-	Projects		  []string
+	Projects          []string
+	ExcludeProjects   []string
 	AccessToken       string
 }
 
@@ -33,7 +35,7 @@ func (az *AzDoClient) GetProjects() ([]Project, error) {
 			var project = Project{Id: i, Name: i}
 			projects = append(projects, project)
 		}
-		return projects, nil
+		return az.filterProjects(projects)
 	}
 
 	var url = az.buildURL("_apis/projects?api-version=")
@@ -60,56 +62,117 @@ func (az *AzDoClient) GetProjects() ([]Project, error) {
 		return []Project{}, err
 	}
 
-	return are.Projects, nil
+	return az.filterProjects(are.Projects)
+}
+
+func (az *AzDoClient) filterProjects(projects []Project) ([]Project, error) {
+	if len(az.ExcludeProjects) == 0 {
+		return projects, nil
+	}
+
+	patterns := make([]*regexp.Regexp, 0, len(az.ExcludeProjects))
+	for _, exclusion := range az.ExcludeProjects {
+		parts := strings.Split(exclusion, "*")
+		for i, part := range parts {
+			parts[i] = regexp.QuoteMeta(part)
+		}
+		pattern, err := regexp.Compile(`(?i)\A` + strings.Join(parts, `(?s:.*)`) + `\z`)
+		if err != nil {
+			return nil, fmt.Errorf("invalid project exclusion %q: %w", exclusion, err)
+		}
+		patterns = append(patterns, pattern)
+	}
+
+	filtered := make([]Project, 0, len(projects))
+	for _, project := range projects {
+		excluded := false
+		for _, pattern := range patterns {
+			if pattern.MatchString(project.Name) {
+				excluded = true
+				break
+			}
+		}
+		if !excluded {
+			filtered = append(filtered, project)
+		}
+	}
+	return filtered, nil
 }
 
 func (az *AzDoClient) GetBuilds(projectName string, after time.Time) (finishedBuilds, currentBuilds []Build, err error) {
 
 	log.WithFields(log.Fields{"serverName": az.Name, "project": projectName}).Info("Get Builds")
 
-		var url = az.buildURL(projectName + "/_apis/build/builds?api-version=")
-		
-		if len(az.ApiVersion) != 0 {
-			url = url + az.ApiVersion
-		} else {
-			url = url + "6.0"
+	var url = az.buildURL(projectName + "/_apis/build/builds?api-version=")
+
+	if len(az.ApiVersion) != 0 {
+		url = url + az.ApiVersion
+	} else {
+		url = url + "6.0"
+	}
+
+	log.WithFields(log.Fields{"serverName": az.Name, "project": projectName}).Info(url)
+
+	req, err := http.NewRequest("GET", url, nil)
+
+	req.SetBasicAuth("", az.AccessToken)
+
+	responseData, err := az.makeRequest(req)
+
+	if err != nil {
+		log.Error(err)
+		return []Build{}, []Build{}, err
+	}
+
+	are := buildResponseEnvelope{}
+	err = json.Unmarshal(responseData, &are)
+	if err != nil {
+		log.Error(err)
+		return []Build{}, []Build{}, err
+	}
+
+	var builds = are.Builds
+	for _, job := range builds {
+		if job.FinishTime.IsZero() {
+			currentBuilds = append(currentBuilds, job)
+			continue
 		}
 
-		log.WithFields(log.Fields{"serverName": az.Name, "project": projectName}).Info(url)
-
-		req, err := http.NewRequest("GET", url, nil)
-
-		req.SetBasicAuth("", az.AccessToken)
-
-		responseData, err := az.makeRequest(req)
-
-		if err != nil {
-			log.Error(err)
-			return []Build{},[]Build{}, err
-		}
-
-		are := buildResponseEnvelope{}
-		err = json.Unmarshal(responseData, &are)
-		if err != nil {
-			log.Error(err)
-			return []Build{},[]Build{}, err
-		}
-
-		var builds = are.Builds
-		for _, job := range builds {
-			if job.FinishTime.IsZero() {
-				currentBuilds = append(currentBuilds, job)
-				continue
+		if !after.IsZero() {
+			if job.FinishTime.After(after) {
+				finishedBuilds = append(finishedBuilds, job)
 			}
-	
-			if !after.IsZero() {
-				if job.FinishTime.After(after) {
-					finishedBuilds = append(finishedBuilds, job)
-				}
-			}
 		}
-	
-		return finishedBuilds, currentBuilds, nil
+	}
+
+	return finishedBuilds, currentBuilds, nil
+}
+
+func (az *AzDoClient) GetBuildTimeline(projectName string, buildID int) ([]TimelineRecord, error) {
+	url := az.buildURL(fmt.Sprintf("%s/_apis/build/builds/%d/timeline?api-version=", projectName, buildID))
+	if az.ApiVersion != "" {
+		url += az.ApiVersion
+	} else {
+		url += "6.0"
+	}
+
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.SetBasicAuth("", az.AccessToken)
+
+	responseData, err := az.makeRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	timeline := timelineResponseEnvelope{}
+	if err := json.Unmarshal(responseData, &timeline); err != nil {
+		return nil, err
+	}
+
+	return timeline.Records, nil
 }
 
 func (az *AzDoClient) makeRequest(req *http.Request) ([]byte, error) {
@@ -153,6 +216,10 @@ func (az *AzDoClient) makeHTTPRequest(req *http.Request) ([]byte, error) {
 	responseData, err := ioutil.ReadAll(resp.Body)
 	if err != nil {
 		return []byte{}, fmt.Errorf("Failed to read body %v", err)
+	}
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("Call to %v returned HTTP %s", req.URL, resp.Status)
 	}
 
 	log.Debug(string(responseData))

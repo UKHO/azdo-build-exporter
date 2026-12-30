@@ -17,21 +17,28 @@ var (
 	buildTimeToCompleteDesc = prometheus.NewDesc(
 		"azdo_build_complete_in_seconds",
 		"Build complete in seconds",
-		[]string{"Project", "BuildId", "BuildNumber", "DefinitionId", "DefinitionName","status","result"},
+		[]string{"Project", "BuildId", "BuildNumber", "DefinitionId", "DefinitionName", "status", "result"},
 		nil,
 	)
 
 	buildTimeQueuedDesc = prometheus.NewDesc(
 		"azdo_build_queued_in_seconds",
 		"Build queued in seconds",
-		[]string{"Project", "BuildId", "BuildNumber", "DefinitionId", "DefinitionName","status","result"},
+		[]string{"Project", "BuildId", "BuildNumber", "DefinitionId", "DefinitionName", "status", "result"},
 		nil,
 	)
 
 	buildTimeRunningDesc = prometheus.NewDesc(
 		"azdo_build_running_in_seconds",
 		"Build running in seconds",
-		[]string{"Project", "BuildId", "BuildNumber", "DefinitionId", "DefinitionName","status","result"},
+		[]string{"Project", "BuildId", "BuildNumber", "DefinitionId", "DefinitionName", "status", "result"},
+		nil,
+	)
+
+	buildAgentInfoDesc = prometheus.NewDesc(
+		"azdo_build_agent_info",
+		"Agent that ran a build job",
+		[]string{"ServerName", "Project", "AgentName", "BuildId", "DefinitionId", "JobId", "status", "result"},
 		nil,
 	)
 
@@ -45,21 +52,21 @@ var (
 	buildResultSuccessDesc = prometheus.NewDesc(
 		"azdo_build_result_success_count",
 		"Build Result Success",
-		[]string{"Project","DefinitionId","DefinitionName"},
+		[]string{"Project", "DefinitionId", "DefinitionName"},
 		nil,
 	)
 
 	buildResultFailDesc = prometheus.NewDesc(
 		"azdo_build_result_failed_count",
 		"Build Result Failed",
-		[]string{"Project","DefinitionId","DefinitionName"},
+		[]string{"Project", "DefinitionId", "DefinitionName"},
 		nil,
 	)
 
 	buildResultCancelledDesc = prometheus.NewDesc(
 		"azdo_build_result_cancelled_count",
 		"Build Result Cancelled",
-		[]string{"Project","DefinitionId","DefinitionName"},
+		[]string{"Project", "DefinitionId", "DefinitionName"},
 		nil,
 	)
 
@@ -76,7 +83,6 @@ var (
 		[]string{"project"},
 		nil,
 	)
-
 )
 
 func calculateBuckets() []float64 {
@@ -103,7 +109,7 @@ func calculateBuildMetrics(mc metricsContext) []prometheus.Metric {
 
 	promMetrics := []prometheus.Metric{}
 
-	for _,build := range mc.Builds {
+	for _, build := range mc.Builds {
 		var buildTime = build.FinishTime.Sub(build.StartTime)
 		createMetric := prometheus.MustNewConstMetric(
 			buildTimeToCompleteDesc,
@@ -121,8 +127,24 @@ func calculateBuildMetrics(mc metricsContext) []prometheus.Metric {
 		promMetrics = append(promMetrics, createMetric)
 	}
 
-	for _,build := range mc.Current {
-		if(build.StartTime.IsZero()) {
+	for _, buildAgent := range mc.BuildAgents {
+		promMetrics = append(promMetrics, prometheus.MustNewConstMetric(
+			buildAgentInfoDesc,
+			prometheus.GaugeValue,
+			1,
+			mc.ServerName,
+			mc.Project.Name,
+			buildAgent.AgentName,
+			strconv.Itoa(buildAgent.BuildID),
+			strconv.Itoa(buildAgent.DefinitionID),
+			buildAgent.JobID,
+			buildAgent.Status,
+			buildAgent.Result,
+		))
+	}
+
+	for _, build := range mc.Current {
+		if build.StartTime.IsZero() {
 			var queueTime = time.Now().Sub(build.QueueTime)
 			createMetric := prometheus.MustNewConstMetric(
 				buildTimeQueuedDesc,
@@ -223,7 +245,7 @@ func calculateQueueMetrics(metricContext metricsContext) []prometheus.Metric {
 		prometheus.MustNewConstMetric(
 			buildTotalDesc,
 			prometheus.GaugeValue,
-			float64(len(metricContext.Current) + len(metricContext.Builds)),
+			float64(len(metricContext.Current)+len(metricContext.Builds)),
 			metricContext.Project.Name,
 		),
 		prometheus.MustNewConstMetric(
@@ -247,12 +269,12 @@ func calculateQueueMetrics(metricContext metricsContext) []prometheus.Metric {
 func calculateBuildResultMetrics(metricContext metricsContext) []prometheus.Metric {
 
 	type buildResultMetric struct {
-		Project string
-		DefinitionId int
+		Project        string
+		DefinitionId   int
 		DefinitionName string
-		Succeeded int
-		Failed int
-		Cancelled int
+		Succeeded      int
+		Failed         int
+		Cancelled      int
 	}
 
 	m := make(map[string]buildResultMetric)
@@ -261,24 +283,24 @@ func calculateBuildResultMetrics(metricContext metricsContext) []prometheus.Metr
 		var buildResult = metricContext.Project.Name + strconv.Itoa(build.Definition.Id)
 		metric, ok := m[buildResult]
 		if ok {
-			if(build.Result == "succeeded") {
+			if build.Result == "succeeded" {
 				metric.Succeeded++
 			}
-			if(build.Result == "failed") {
+			if build.Result == "failed" {
 				metric.Failed++
 			}
-			if(build.Result == "cancelled") {
+			if build.Result == "cancelled" {
 				metric.Cancelled++
 			}
 		} else {
-			if(build.Result == "succeeded") {
-			metric = buildResultMetric{Succeeded: 1, Failed: 0, Cancelled: 0, Project: metricContext.Project.Name, DefinitionId: build.Definition.Id, DefinitionName: build.Definition.Name}
+			if build.Result == "succeeded" {
+				metric = buildResultMetric{Succeeded: 1, Failed: 0, Cancelled: 0, Project: metricContext.Project.Name, DefinitionId: build.Definition.Id, DefinitionName: build.Definition.Name}
 			}
-			if(build.Result == "failed") {
-			metric = buildResultMetric{Succeeded: 0, Failed: 1, Cancelled: 0, Project: metricContext.Project.Name, DefinitionId: build.Definition.Id, DefinitionName: build.Definition.Name}
+			if build.Result == "failed" {
+				metric = buildResultMetric{Succeeded: 0, Failed: 1, Cancelled: 0, Project: metricContext.Project.Name, DefinitionId: build.Definition.Id, DefinitionName: build.Definition.Name}
 			}
-			if(build.Result == "cancelled") {
-			metric = buildResultMetric{Succeeded: 0, Failed: 0,Cancelled:1, Project: metricContext.Project.Name, DefinitionId: build.Definition.Id, DefinitionName: build.Definition.Name}
+			if build.Result == "cancelled" {
+				metric = buildResultMetric{Succeeded: 0, Failed: 0, Cancelled: 1, Project: metricContext.Project.Name, DefinitionId: build.Definition.Id, DefinitionName: build.Definition.Name}
 			}
 		}
 
@@ -314,4 +336,3 @@ func calculateBuildResultMetrics(metricContext metricsContext) []prometheus.Metr
 	}
 	return promMetrics
 }
-

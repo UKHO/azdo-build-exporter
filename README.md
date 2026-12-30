@@ -15,6 +15,8 @@ These are set as:
 
 - /_apis/build/builds?apiVersion=6.0
   - For azure DevOps Server version 6 is not available, this can be changed by providing a `ApiVersion="5.0"` in the config.toml for each server connection
+- /_apis/build/builds/{buildId}/timeline?api-version=6.0
+  - Used to associate completed builds with the agent that ran each job.
 
 ## Docker Quickstart
 
@@ -68,6 +70,8 @@ The default port and url where the metrics are exposed is `:8080/metrics`
 
 The speed of the return is dependant on the number of Tags and the number of Projects, if you wish to pick a selection of projects to pick up, simply add a Projects array to the toml config file (`Projects = ["ProjectName"]).
 
+To exclude projects, set `ExcludeProjects` per server, for example `ExcludeProjects = ["Test*", "Testers", "*-archive"]`. Matching is case-insensitive and covers the whole project name: `*` matches any number of characters, while an entry without `*` matches only that exact name. Exclusions apply both to discovered projects and to the `Projects` list, and take precedence over `Projects`.
+
 For Azure DevOps Services, this is an and / or setup, you do not need both, you can use the Tags array property and not the Project array and be fine.
 
 ### Basic Configuration
@@ -115,7 +119,8 @@ For Azure DevOps Services, this is an and / or setup, you do not need both, you 
     useProxy = true
     accessToken = "thisisamadeupaccesstoken"
     # Optional Settings for Azure DevOps Service
-    #Project = ["TeamProjectName"]
+    #Projects = ["TeamProjectName"]
+    #ExcludeProjects = ["Test*", "Testers"]
 
     [servers.AzDoInstance]
     address = "http://azdo:8080/azdo"
@@ -124,7 +129,8 @@ For Azure DevOps Services, this is an and / or setup, you do not need both, you 
     # Required Settings for Azure DevOps Server
     ApiVersion = "5.0"
     # Optional Settings
-    #Project = ["TeamProjectName"]
+    #Projects = ["TeamProjectName"]
+    #ExcludeProjects = ["Test*", "Testers"]
 
 [proxy]
     url = "http://proxy.devorg.com:9191"
@@ -138,6 +144,8 @@ Set the Prometheus scrape timeout to be larger than 10 seconds as scrapes can so
 
 - azdo_build_build_total_scrape_duration_seconds
   - Total time for scrape, Has labels of `name`
+- azdo_build_agent_info
+  - Value `1` for each completed build job with an agent in its timeline. Has labels of `ServerName, Project, AgentName, BuildId, DefinitionId, JobId, status, result`
 - azdo_build_count
   - total builds per project. Has labels of `name, project`
 - azdo_build_queue_length_secs_bucket
