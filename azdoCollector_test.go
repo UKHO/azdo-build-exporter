@@ -7,10 +7,60 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 
 	"ukho.gov.uk/azdo-build-exporter/azdo"
 )
+
+func TestCollectSkipsExcludedProjects(t *testing.T) {
+	requests := make(chan string, 10)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.URL.Path
+		switch r.URL.Path {
+		case "/_apis/projects":
+			_, _ = w.Write([]byte(`{"value":[{"name":"Testing"},{"name":"Production"}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"value":[]}`))
+		}
+	}))
+	defer server.Close()
+
+	collector := newAzDoCollector(azdo.AzDoClient{
+		Client: server.Client(), Address: server.URL, ExcludeProjects: []string{"test*"},
+	})
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(collector)
+	families, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundProduction := false
+	for _, family := range families {
+		if family.GetName() != "azdo_build_count" {
+			continue
+		}
+		for _, metric := range family.Metric {
+			for _, label := range metric.Label {
+				if label.GetName() == "project" {
+					if label.GetValue() != "Production" {
+						t.Errorf("unexpected project metric: %q", label.GetValue())
+					}
+					foundProduction = true
+				}
+			}
+		}
+	}
+	if !foundProduction {
+		t.Error("Production metric not found")
+	}
+	close(requests)
+	for path := range requests {
+		if path != "/_apis/projects" && path != "/Production/_apis/build/builds" {
+			t.Errorf("unexpected request to %s", path)
+		}
+	}
+}
 
 func TestScrapeBuildsEmitsAgentPerJobWithBuildLabels(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -70,6 +70,8 @@ The default port and url where the metrics are exposed is `:8080/metrics`
 
 The speed of the return is dependant on the number of Tags and the number of Projects, if you wish to pick a selection of projects to pick up, simply add a Projects array to the toml config file (`Projects = ["ProjectName"]).
 
+To exclude projects, set `ExcludeProjects` per server, for example `ExcludeProjects = ["Test*", "Testers", "*-archive"]`. Matching is case-insensitive and covers the whole project name: `*` matches any number of characters, while an entry without `*` matches only that exact name. Exclusions apply both to discovered projects and to the `Projects` list, and take precedence over `Projects`.
+
 For Azure DevOps Services, this is an and / or setup, you do not need both, you can use the Tags array property and not the Project array and be fine.
 
 ### Basic Configuration
@@ -117,7 +119,8 @@ For Azure DevOps Services, this is an and / or setup, you do not need both, you 
     useProxy = true
     accessToken = "thisisamadeupaccesstoken"
     # Optional Settings for Azure DevOps Service
-    #Project = ["TeamProjectName"]
+    #Projects = ["TeamProjectName"]
+    #ExcludeProjects = ["Test*", "Testers"]
 
     [servers.AzDoInstance]
     address = "http://azdo:8080/azdo"
@@ -126,7 +129,8 @@ For Azure DevOps Services, this is an and / or setup, you do not need both, you 
     # Required Settings for Azure DevOps Server
     ApiVersion = "5.0"
     # Optional Settings
-    #Project = ["TeamProjectName"]
+    #Projects = ["TeamProjectName"]
+    #ExcludeProjects = ["Test*", "Testers"]
 
 [proxy]
     url = "http://proxy.devorg.com:9191"

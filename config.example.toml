@@ -5,3 +5,4 @@
     [servers.organizationName]
     address = "https://dev.azure.com/organizationName"
     AccessToken = "PAT_HERE"
+    # ExcludeProjects = ["Test*", "Testers"]

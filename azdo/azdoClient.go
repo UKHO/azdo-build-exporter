@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/ioutil"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ type AzDoClient struct {
 	Address           string
 	DefaultCollection string
 	Projects          []string
+	ExcludeProjects   []string
 	AccessToken       string
 }
 
@@ -33,7 +35,7 @@ func (az *AzDoClient) GetProjects() ([]Project, error) {
 			var project = Project{Id: i, Name: i}
 			projects = append(projects, project)
 		}
-		return projects, nil
+		return az.filterProjects(projects)
 	}
 
 	var url = az.buildURL("_apis/projects?api-version=")
@@ -60,7 +62,41 @@ func (az *AzDoClient) GetProjects() ([]Project, error) {
 		return []Project{}, err
 	}
 
-	return are.Projects, nil
+	return az.filterProjects(are.Projects)
+}
+
+func (az *AzDoClient) filterProjects(projects []Project) ([]Project, error) {
+	if len(az.ExcludeProjects) == 0 {
+		return projects, nil
+	}
+
+	patterns := make([]*regexp.Regexp, 0, len(az.ExcludeProjects))
+	for _, exclusion := range az.ExcludeProjects {
+		parts := strings.Split(exclusion, "*")
+		for i, part := range parts {
+			parts[i] = regexp.QuoteMeta(part)
+		}
+		pattern, err := regexp.Compile(`(?i)\A` + strings.Join(parts, `(?s:.*)`) + `\z`)
+		if err != nil {
+			return nil, fmt.Errorf("invalid project exclusion %q: %w", exclusion, err)
+		}
+		patterns = append(patterns, pattern)
+	}
+
+	filtered := make([]Project, 0, len(projects))
+	for _, project := range projects {
+		excluded := false
+		for _, pattern := range patterns {
+			if pattern.MatchString(project.Name) {
+				excluded = true
+				break
+			}
+		}
+		if !excluded {
+			filtered = append(filtered, project)
+		}
+	}
+	return filtered, nil
 }
 
 func (az *AzDoClient) GetBuilds(projectName string, after time.Time) (finishedBuilds, currentBuilds []Build, err error) {
