@@ -38,7 +38,7 @@ var (
 	buildAgentInfoDesc = prometheus.NewDesc(
 		"azdo_build_agent_info",
 		"Agent that ran a build job",
-		[]string{"ServerName", "Project", "AgentName", "BuildId", "JobId", "status", "result"},
+		[]string{"ServerName", "Project", "AgentName", "BuildId", "DefinitionId", "JobId", "status", "result"},
 		nil,
 	)
 
@@ -136,6 +136,7 @@ func calculateBuildMetrics(mc metricsContext) []prometheus.Metric {
 			mc.Project.Name,
 			buildAgent.AgentName,
 			strconv.Itoa(buildAgent.BuildID),
+			strconv.Itoa(buildAgent.DefinitionID),
 			buildAgent.JobID,
 			buildAgent.Status,
 			buildAgent.Result,

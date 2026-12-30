@@ -92,11 +92,12 @@ func (azc *azDoCollector) scrapeBuilds(projects []azdo.Project) (<-chan metricsC
 					}
 
 					buildAgents = append(buildAgents, buildAgentMetricContext{
-						BuildID:   build.Id,
-						JobID:     record.Id,
-						AgentName: record.WorkerName,
-						Status:    build.Status,
-						Result:    build.Result,
+						BuildID:      build.Id,
+						DefinitionID: build.Definition.Id,
+						JobID:        record.Id,
+						AgentName:    record.WorkerName,
+						Status:       build.Status,
+						Result:       build.Result,
 					})
 				}
 			}
@@ -151,9 +152,10 @@ type metricsContext struct {
 }
 
 type buildAgentMetricContext struct {
-	BuildID   int
-	JobID     string
-	AgentName string
-	Status    string
-	Result    string
+	BuildID      int
+	DefinitionID int
+	JobID        string
+	AgentName    string
+	Status       string
+	Result       string
 }

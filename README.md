@@ -145,7 +145,7 @@ Set the Prometheus scrape timeout to be larger than 10 seconds as scrapes can so
 - azdo_build_build_total_scrape_duration_seconds
   - Total time for scrape, Has labels of `name`
 - azdo_build_agent_info
-  - Value `1` for each completed build job with an agent in its timeline. Has labels of `ServerName, Project, AgentName, BuildId, JobId, status, result`
+  - Value `1` for each completed build job with an agent in its timeline. Has labels of `ServerName, Project, AgentName, BuildId, DefinitionId, JobId, status, result`
 - azdo_build_count
   - total builds per project. Has labels of `name, project`
 - azdo_build_queue_length_secs_bucket

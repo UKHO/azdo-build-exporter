@@ -137,13 +137,14 @@ func TestScrapeBuildsEmitsAgentPerJobWithBuildLabels(t *testing.T) {
 		labels[label.GetName()] = label.GetValue()
 	}
 	for label, want := range map[string]string{
-		"ServerName": "azdo-test",
-		"Project":    "Project",
-		"AgentName":  "agent-b",
-		"BuildId":    "42",
-		"JobId":      "job-2",
-		"status":     "completed",
-		"result":     "failed",
+		"ServerName":   "azdo-test",
+		"Project":      "Project",
+		"AgentName":    "agent-b",
+		"BuildId":      "42",
+		"DefinitionId": "7",
+		"JobId":        "job-2",
+		"status":       "completed",
+		"result":       "failed",
 	} {
 		if got := labels[label]; got != want {
 			t.Errorf("label %s = %q, want %q", label, got, want)
